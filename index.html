@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="apple-mobile-web-app-title" content="Santa"><title>Secret Santa</title>
+<style>
+body{margin:0;background:#0f3b2e;color:#fff8ea;font:17px/1.5 system-ui,sans-serif;text-align:center}
+main{max-width:480px;margin:auto;padding:24px 16px}
+h1{color:#f2c14e}
+button{font:700 18px system-ui;border:0;border-radius:99px;padding:14px 36px;margin:12px;background:#f2c14e;color:#1d1600;cursor:pointer}
+button:disabled{opacity:.4}
+.wheel{position:relative;max-width:380px;margin:auto}
+.wheel:after{content:"";position:absolute;top:-4px;left:calc(50% - 14px);border:14px solid transparent;border-top:28px solid #fff}
+canvas{width:100%;display:block}
+textarea,input{box-sizing:border-box;width:100%;font:16px system-ui;padding:10px;margin:6px 0;border-radius:12px;border:0}
+.card{background:#fff8ea;color:#1c2b25;border-radius:16px;padding:12px 16px;margin:10px 0}
+.card b{display:block;font-size:21px;color:#c8323c}
+</style></head><body><main><h1>🎅 Secret Santa</h1><div id="app"></div></main>
+<script>
+const THEMES=['😂 Самый смешной подарок','❤️ Подарок с душой','🎨 Что-нибудь креативное','🎅 Максимально новогодний','🧸 Что-нибудь уютное','🍫 Сладкий сюрприз','🤯 Самый неожиданный','💎 Выглядит дорого, стоит недорого','🕰️ Подарок из детства','🎲 Полная неожиданность','✨ Что-нибудь необычное','🎁 Без ограничений'];
+const EXTRA=['🎭 Добавь смешную открытку','🕵️ Не раскрывай себя до вручения','🎀 Упакуй максимально необычно','😂 Добавь маленький шуточный подарок','❤️ Напиши три хороших качества получателя','🎬 Придумай загадку, чтобы получатель угадал тебя'];
+const app=document.getElementById('app');
+function add(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;app.append(e);return e}
+const card=(l,v)=>add('div',l,'card').append(Object.assign(document.createElement('b'),{textContent:v}));
+const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+const rnd=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+
+function organizer(){
+  app.textContent='';
+  add('p','Впишите имена, по одному в строке (минимум 3).');
+  const t=add('textarea');t.rows=8;
+  const m=add('input');m.value='5 000–10 000 ₸';
+  const out=document.createElement('div');
+  add('button','Создать ссылки').onclick=()=>{
+    const names=[...new Set(t.value.split('\n').map(x=>x.trim()).filter(Boolean))];
+    out.textContent='';
+    if(names.length<3){out.textContent='Нужно минимум 3 разных имени.';return}
+    const o=[...names];
+    for(let i=o.length-1;i>0;i--){const j=rnd(i+1);[o[i],o[j]]=[o[j],o[i]]}
+    o.forEach((n,i)=>{
+      const url=location.href.split('#')[0]+'#'+enc({n,to:o[(i+1)%o.length],all:names,b:m.value,th:rnd(THEMES.length),ex:rnd(EXTRA.length)});
+      const b=document.createElement('button');b.textContent='Скопировать: '+n;
+      b.onclick=()=>navigator.clipboard.writeText(url).then(()=>b.textContent='✓ Скопировано: '+n,()=>prompt('Скопируйте ссылку',url));
+      out.append(b);
+    });
+  };
+  app.append(out);
+}
+
+function play(){
+  let d;try{d=dec(location.hash.slice(1))}catch(e){add('p','Ссылка повреждена. Попросите прислать её ещё раз.');return}
+  const key='santa'+location.hash;
+  let step=0;try{step=+localStorage.getItem(key)||0}catch(e){}
+  const others=d.all.filter(x=>x!==d.n);
+  const wheels=[['Кому ты даришь?',others,others.indexOf(d.to)],['Тема подарка',THEMES,d.th],['Секретное задание',EXTRA,d.ex]];
+  const render=()=>{
+  app.textContent='';
+  add('p','Привет, '+d.n+'! Бюджет: '+d.b);
+  if(step>0)card('Ты даришь',d.to);
+  if(step>1)card('Тема',THEMES[d.th]);
+  if(step>2){card('Секретное задание',EXTRA[d.ex]);add('p','Никому не рассказывай!');return}
+  const s={title:wheels[step][0],items:wheels[step][1],target:wheels[step][2]};
+  add('h2',s.title);
+  const c=document.createElement('canvas');c.width=c.height=720;add('div',0,'wheel').append(c);
+  const x=c.getContext('2d'),a=2*Math.PI/s.items.length,colors=['#c8323c','#fff8ea','#1f7a58','#f2c14e'];
+  s.items.forEach((t,i)=>{
+    x.save();x.translate(360,360);x.rotate(i*a-Math.PI/2);
+    const col=(i===s.items.length-1&&i%4===0)?2:i%4;
+    x.fillStyle=colors[col];x.beginPath();x.moveTo(0,0);x.arc(0,0,354,0,a);x.fill();
+    x.rotate(a/2);x.fillStyle=col%2?'#1c2b25':'#fff';x.font='700 26px system-ui';x.textAlign='right';x.textBaseline='middle';
+    x.fillText(t,336,0,270);x.restore();
+  });
+  const b=add('button','Крутить');
+  b.onclick=()=>{
+    b.disabled=true;
+    step++;try{localStorage.setItem(key,step)}catch(e){}
+    const end=2160-(s.target+.5)*360/s.items.length,start=Date.now();
+    const timer=setInterval(()=>{
+      const t=Math.min((Date.now()-start)/4500,1);
+      c.style.transform='rotate('+end*(1-Math.pow(1-t,3))+'deg)';
+      if(t===1){clearInterval(timer);b.remove();add('h2','Выпало: '+s.items[s.target]);add('button','Дальше').onclick=render}
+    },16);
+  };
+  };
+  render();
+}
+onhashchange=()=>location.reload();
+location.hash?play():organizer();
+</script></body></html>
